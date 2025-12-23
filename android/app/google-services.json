@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "104125549766",
+    "project_id": "pet-health-tracker-35bde",
+    "storage_bucket": "pet-health-tracker-35bde.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:104125549766:android:3b9fb466fefd4afc451bc7",
+        "android_client_info": {
+          "package_name": "com.example.pet_health_tracker"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAFszXr_eunTQD6A_8TJ9LOtr_NOiYgImA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
