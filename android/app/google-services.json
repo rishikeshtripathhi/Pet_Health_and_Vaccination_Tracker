@@ -12,7 +12,12 @@
           "package_name": "com.example.pet_health_tracker"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "104125549766-uee94gcl13ffk1qk9krj0idf1ihevn88.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyAFszXr_eunTQD6A_8TJ9LOtr_NOiYgImA"
@@ -20,7 +25,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "104125549766-uee94gcl13ffk1qk9krj0idf1ihevn88.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

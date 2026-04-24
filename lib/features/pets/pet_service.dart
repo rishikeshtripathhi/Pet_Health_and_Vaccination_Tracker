@@ -3,59 +3,43 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'pet_model.dart';
 
 class PetService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final _firestore = FirebaseFirestore.instance;
 
-  String get _uid {
-    final user = _auth.currentUser;
-    if (user == null) {
-      throw Exception('User not logged in');
-    }
-    return user.uid;
-  }
-
-  // 🔹 GET PETS
+  // 🐾 FETCH PETS
   Stream<List<Pet>> getPets() {
+    final user = FirebaseAuth.instance.currentUser!;
     return _firestore
         .collection('users')
-        .doc(_uid)
+        .doc(user.uid)
         .collection('pets')
-        .orderBy('createdAt', descending: true)
         .snapshots()
-        .map((snapshot) {
-          return snapshot.docs.map((doc) {
-            final data = doc.data();
-
-            return Pet(
-              id: doc.id,
-              name: data['name'] ?? '',
-              type: data['type'] ?? '',
-              breed: data['breed'] ?? '',
-              dob: (data['dob'] as Timestamp).toDate(), // ✅ FIXED
-            );
-          }).toList();
-        });
+        .map(
+          (snapshot) =>
+              snapshot.docs.map((doc) => Pet.fromFirestore(doc)).toList(),
+        );
   }
 
-  // 🔹 ADD PET
-  Future<void> addPet(Pet pet) async {
-    await _firestore.collection('users').doc(_uid).collection('pets').add({
-      'name': pet.name,
-      'type': pet.type,
-      'breed': pet.breed,
-      'dob': Timestamp.fromDate(pet.dob), // ✅ Correct
-      'createdAt': FieldValue.serverTimestamp(),
-    });
+  // ✏️ UPDATE PET
+  Future<void> updatePet(String petId, Map<String, dynamic> data) async {
+    final user = FirebaseAuth.instance.currentUser!;
+    await _firestore
+        .collection('users')
+        .doc(user.uid)
+        .collection('pets')
+        .doc(petId)
+        .update(data);
   }
 
-  // 🔹 DELETE PET (with vaccinations)
+  // 🗑️ DELETE PET (CASCADE DELETE)
   Future<void> deletePet(String petId) async {
+    final user = FirebaseAuth.instance.currentUser!;
     final petRef = _firestore
         .collection('users')
-        .doc(_uid)
+        .doc(user.uid)
         .collection('pets')
         .doc(petId);
 
+    // delete vaccinations
     final vaccinations = await petRef.collection('vaccinations').get();
     for (final doc in vaccinations.docs) {
       await doc.reference.delete();

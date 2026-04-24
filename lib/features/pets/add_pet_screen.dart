@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:pet_health_tracker/features/pets/pet_model.dart';
 
 class AddPetScreen extends StatefulWidget {
-  const AddPetScreen({super.key});
+  final Pet? pet;
+
+  const AddPetScreen({super.key, this.pet});
 
   @override
   State<AddPetScreen> createState() => _AddPetScreenState();

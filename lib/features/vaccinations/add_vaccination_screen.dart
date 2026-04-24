@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../core/services/notification_service.dart'; // ⭐ ADDED
 
 class AddVaccinationScreen extends StatefulWidget {
   final String petId;
@@ -12,18 +13,56 @@ class AddVaccinationScreen extends StatefulWidget {
 }
 
 class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final _formKey = GlobalKey<FormState>();
 
-  final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _intervalController = TextEditingController();
+  final _nameController = TextEditingController();
+  final _intervalController = TextEditingController();
 
   DateTime? _lastVaccinationDate;
+  DateTime? _petDob;
   bool _isSaving = false;
+  bool _isLoadingPet = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPetDob();
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _intervalController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadPetDob() async {
+    final uid = FirebaseAuth.instance.currentUser!.uid;
+
+    final doc = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('pets')
+        .doc(widget.petId)
+        .get();
+
+    final data = doc.data();
+
+    _petDob = (data!['dob'] as Timestamp).toDate();
+
+    setState(() {
+      _isLoadingPet = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoadingPet) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Add Vaccination')),
+      appBar: AppBar(title: const Text("Add Vaccination")),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Form(
@@ -31,20 +70,20 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _sectionTitle('Vaccination Details'),
+              const Text(
+                "Vaccination Details",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 20),
 
               TextFormField(
                 controller: _nameController,
                 decoration: const InputDecoration(
-                  labelText: 'Vaccine Name',
+                  labelText: "Vaccine Name",
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Enter vaccine name';
-                  }
-                  return null;
-                },
+                validator: (v) =>
+                    v == null || v.isEmpty ? "Enter vaccine name" : null,
               ),
 
               const SizedBox(height: 16),
@@ -53,18 +92,13 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                 controller: _intervalController,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                  labelText: 'Interval (months)',
+                  labelText: "Interval (months)",
                   border: OutlineInputBorder(),
-                  hintText: 'e.g. 12',
                 ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Enter interval';
-                  }
-                  final months = int.tryParse(value);
-                  if (months == null || months <= 0) {
-                    return 'Enter a valid number';
-                  }
+                validator: (v) {
+                  if (v == null || v.isEmpty) return "Enter interval";
+                  final m = int.tryParse(v);
+                  if (m == null || m <= 0) return "Invalid number";
                   return null;
                 },
               ),
@@ -75,12 +109,12 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                 onTap: _pickLastDate,
                 child: InputDecorator(
                   decoration: const InputDecoration(
-                    labelText: 'Last Vaccination Date',
+                    labelText: "Last Vaccination Date",
                     border: OutlineInputBorder(),
                   ),
                   child: Text(
                     _lastVaccinationDate == null
-                        ? 'Select date'
+                        ? "Select date"
                         : _lastVaccinationDate!.toLocal().toString().split(
                             ' ',
                           )[0],
@@ -88,7 +122,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                 ),
               ),
 
-              const SizedBox(height: 32),
+              const SizedBox(height: 30),
 
               SizedBox(
                 width: double.infinity,
@@ -97,7 +131,7 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
                   onPressed: _isSaving ? null : _saveVaccination,
                   child: _isSaving
                       ? const CircularProgressIndicator(color: Colors.white)
-                      : const Text('Save Vaccination'),
+                      : const Text("Save Vaccination"),
                 ),
               ),
             ],
@@ -107,21 +141,11 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
     );
   }
 
-  Widget _sectionTitle(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Text(
-        title,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-      ),
-    );
-  }
-
   Future<void> _pickLastDate() async {
     final picked = await showDatePicker(
       context: context,
       initialDate: DateTime.now(),
-      firstDate: DateTime(2000),
+      firstDate: _petDob!,
       lastDate: DateTime.now(),
     );
 
@@ -133,27 +157,35 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
   }
 
   Future<void> _saveVaccination() async {
-    if (!_formKey.currentState!.validate() || _lastVaccinationDate == null) {
+    if (!_formKey.currentState!.validate()) return;
+
+    if (_lastVaccinationDate == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text("Select vaccination date")));
+      return;
+    }
+
+    if (_lastVaccinationDate!.isBefore(_petDob!)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please complete all fields')),
+        const SnackBar(
+          content: Text("Vaccination date cannot be before pet birth"),
+        ),
       );
       return;
     }
 
-    setState(() {
-      _isSaving = true;
-    });
+    setState(() => _isSaving = true);
 
     try {
-      final intervalMonths = int.parse(_intervalController.text.trim());
+      final interval = int.parse(_intervalController.text);
 
       final nextDueDate = DateTime(
         _lastVaccinationDate!.year,
-        _lastVaccinationDate!.month + intervalMonths,
+        _lastVaccinationDate!.month + interval,
         _lastVaccinationDate!.day,
       );
 
-      // 🔑 THIS IS THE IMPORTANT PART
       final user = FirebaseAuth.instance.currentUser!;
       final uid = user.uid;
 
@@ -164,28 +196,38 @@ class _AddVaccinationScreenState extends State<AddVaccinationScreen> {
           .doc(widget.petId)
           .collection('vaccinations')
           .add({
-            'name': _nameController.text.trim(),
-            'intervalMonths': intervalMonths,
-            'lastDate': Timestamp.fromDate(_lastVaccinationDate!),
-            'nextDueDate': Timestamp.fromDate(nextDueDate),
-            'userId': uid, // ✅ REQUIRED for dashboard
-            'petId': widget.petId, // ✅ REQUIRED for future features
-            'createdAt': FieldValue.serverTimestamp(),
+            "name": _nameController.text.trim(),
+            "intervalMonths": interval,
+            "lastDate": Timestamp.fromDate(_lastVaccinationDate!),
+            "nextDueDate": Timestamp.fromDate(nextDueDate),
+            "petId": widget.petId,
+            "userId": uid,
+            "createdAt": FieldValue.serverTimestamp(),
           });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vaccination added successfully')),
+      // ⭐⭐⭐⭐⭐ NOTIFICATION ADDED HERE ⭐⭐⭐⭐⭐
+      await NotificationService.scheduleVaccinationReminder(
+        title: "Vaccination Reminder",
+        body: "${_nameController.text.trim()} vaccine due tomorrow",
+        date: nextDueDate.subtract(const Duration(days: 1)),
       );
+      // ⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐⭐
+
+      if (!mounted) return;
 
       Navigator.pop(context);
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text("Vaccination Added")));
     } catch (e) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Error saving vaccination: $e')));
+      ).showSnackBar(SnackBar(content: Text("Error: $e")));
     } finally {
-      setState(() {
-        _isSaving = false;
-      });
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
     }
   }
 }

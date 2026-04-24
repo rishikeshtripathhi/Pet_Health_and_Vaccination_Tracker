@@ -13,95 +13,223 @@ class EditPetScreen extends StatefulWidget {
 
 class _EditPetScreenState extends State<EditPetScreen> {
   final _formKey = GlobalKey<FormState>();
+
   final _nameController = TextEditingController();
   final _breedController = TextEditingController();
 
-  String _type = 'Dog';
-  bool _loading = true;
+  String _selectedType = 'Dog';
+  DateTime? _selectedDob;
+
+  bool _isLoading = true;
+  bool _isSaving = false;
+
+  final List<String> _petTypes = ['Dog', 'Cat', 'Bird', 'Other'];
 
   @override
   void initState() {
     super.initState();
-    _loadPet();
+    _loadPetData();
   }
 
-  Future<void> _loadPet() async {
-    final user = FirebaseAuth.instance.currentUser!;
+  // 🔹 Load existing pet data
+  Future<void> _loadPetData() async {
+    final userId = FirebaseAuth.instance.currentUser!.uid;
+
     final doc = await FirebaseFirestore.instance
         .collection('users')
-        .doc(user.uid)
+        .doc(userId)
         .collection('pets')
         .doc(widget.petId)
         .get();
 
-    final data = doc.data()!;
-    _nameController.text = data['name'];
-    _breedController.text = data['breed'];
-    _type = data['type'];
+    if (!doc.exists) {
+      Navigator.pop(context);
+      return;
+    }
 
-    setState(() => _loading = false);
+    final data = doc.data()!;
+
+    setState(() {
+      _nameController.text = data['name'];
+      _breedController.text = data['breed'];
+      _selectedType = data['type'];
+      _selectedDob = (data['dob'] as Timestamp).toDate();
+      _isLoading = false;
+    });
   }
 
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Edit Pet'),
+        automaticallyImplyLeading: !_isSaving,
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionTitle('Pet Information'),
 
-    final user = FirebaseAuth.instance.currentUser!;
+                    // 🐾 Name
+                    TextFormField(
+                      controller: _nameController,
+                      decoration: const InputDecoration(
+                        labelText: 'Pet Name',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) => value == null || value.isEmpty
+                          ? 'Enter pet name'
+                          : null,
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // 🐾 Type
+                    DropdownButtonFormField<String>(
+                      value: _selectedType,
+                      decoration: const InputDecoration(
+                        labelText: 'Pet Type',
+                        border: OutlineInputBorder(),
+                      ),
+                      items: _petTypes
+                          .map(
+                            (type) => DropdownMenuItem(
+                              value: type,
+                              child: Text(type),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (value) {
+                        setState(() {
+                          _selectedType = value!;
+                        });
+                      },
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // 🐾 Breed
+                    TextFormField(
+                      controller: _breedController,
+                      decoration: const InputDecoration(
+                        labelText: 'Breed',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    // 🎂 DOB (EDITABLE)
+                    InkWell(
+                      onTap: _pickDob,
+                      child: InputDecorator(
+                        decoration: const InputDecoration(
+                          labelText: 'Date of Birth',
+                          border: OutlineInputBorder(),
+                        ),
+                        child: Text(
+                          _selectedDob == null
+                              ? 'Select date'
+                              : _selectedDob!.toLocal().toString().split(
+                                  ' ',
+                                )[0],
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 32),
+
+                    // 💾 Save Button
+                    SizedBox(
+                      width: double.infinity,
+                      height: 48,
+                      child: ElevatedButton(
+                        onPressed: _isSaving ? null : _saveChanges,
+                        child: _isSaving
+                            ? const CircularProgressIndicator(
+                                color: Colors.white,
+                              )
+                            : const Text('Save Changes'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+
+  // ───────────────────────────── HELPERS ─────────────────────────────
+
+  Widget _sectionTitle(String title) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Text(
+        title,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
+  Future<void> _pickDob() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDob ?? DateTime.now(),
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
+    );
+
+    if (picked != null) {
+      setState(() {
+        _selectedDob = picked;
+      });
+    }
+  }
+
+  Future<void> _saveChanges() async {
+    if (!_formKey.currentState!.validate() || _selectedDob == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please complete all fields')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isSaving = true;
+    });
+
+    final userId = FirebaseAuth.instance.currentUser!.uid;
+
     await FirebaseFirestore.instance
         .collection('users')
-        .doc(user.uid)
+        .doc(userId)
         .collection('pets')
         .doc(widget.petId)
         .update({
           'name': _nameController.text.trim(),
+          'type': _selectedType,
           'breed': _breedController.text.trim(),
-          'type': _type,
+          'dob': Timestamp.fromDate(_selectedDob!),
+          'updatedAt': FieldValue.serverTimestamp(),
         });
+
+    setState(() {
+      _isSaving = false;
+    });
 
     Navigator.pop(context);
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    }
-
-    return Scaffold(
-      appBar: AppBar(title: const Text('Edit Pet')),
-      body: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              TextFormField(
-                controller: _nameController,
-                decoration: const InputDecoration(labelText: 'Pet Name'),
-                validator: (v) => v!.isEmpty ? 'Required' : null,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _breedController,
-                decoration: const InputDecoration(labelText: 'Breed'),
-              ),
-              const SizedBox(height: 16),
-              DropdownButtonFormField<String>(
-                value: _type,
-                items: ['Dog', 'Cat', 'Bird', 'Other']
-                    .map((e) => DropdownMenuItem(value: e, child: Text(e)))
-                    .toList(),
-                onChanged: (v) => _type = v!,
-                decoration: const InputDecoration(labelText: 'Type'),
-              ),
-              const SizedBox(height: 32),
-              ElevatedButton(
-                onPressed: _save,
-                child: const Text('Save Changes'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  void dispose() {
+    _nameController.dispose();
+    _breedController.dispose();
+    super.dispose();
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -10,6 +11,7 @@ class SignupScreen extends StatefulWidget {
 
 class _SignupScreenState extends State<SignupScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
@@ -17,6 +19,15 @@ class _SignupScreenState extends State<SignupScreen> {
       TextEditingController();
 
   bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,14 +43,26 @@ class _SignupScreenState extends State<SignupScreen> {
 
               TextFormField(
                 controller: _nameController,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r"[a-zA-Z\s]")),
+                ],
                 decoration: const InputDecoration(
                   labelText: 'Full Name',
                   border: OutlineInputBorder(),
                 ),
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
+                  if (value == null || value.trim().isEmpty) {
                     return 'Please enter your name';
                   }
+
+                  if (!RegExp(r"^[a-zA-Z\s]+$").hasMatch(value)) {
+                    return 'Name can contain only letters';
+                  }
+
+                  if (value.trim().length < 3) {
+                    return 'Enter valid full name';
+                  }
+
                   return null;
                 },
               ),
@@ -140,11 +163,11 @@ class _SignupScreenState extends State<SignupScreen> {
             password: _passwordController.text.trim(),
           );
 
-      // ✅ SAVE NAME
       await userCredential.user!.updateDisplayName(_nameController.text.trim());
 
-      // ✅ FORCE REFRESH USER DATA
       await userCredential.user!.reload();
+
+      if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Account created successfully')),
@@ -158,11 +181,24 @@ class _SignupScreenState extends State<SignupScreen> {
         message = 'Email already registered';
       } else if (e.code == 'weak-password') {
         message = 'Password is too weak';
+      } else if (e.code == 'invalid-email') {
+        message = 'Invalid email address';
+      } else {
+        message = e.message ?? 'Signup failed';
       }
 
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(message)));
+
+      debugPrint("Firebase signup error: ${e.code}");
+      debugPrint("Firebase signup message: ${e.message}");
+    } catch (e) {
+      debugPrint("Unknown signup error: $e");
+
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text("Signup failed")));
     } finally {
       setState(() {
         _isLoading = false;
